@@ -1,387 +1,313 @@
 💳 Payment Ledger Platform
 <p align="center">
-  **A Distributed Payment Processing & Double-Entry Ledger System**
+  A distributed payment processing system built with Java, Spring Boot, Kafka, and PostgreSQL.
+  <br />
+  Designed to handle asynchronous payments with reliable processing, double-entry bookkeeping, and concurrency control.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Java-21-orange?logo=openjdk" />
   <img src="https://img.shields.io/badge/Spring%20Boot-3-brightgreen?logo=springboot" />
-  <img src="https://img.shields.io/badge/Apache%20Kafka-Event%20Driven-black?logo=apachekafka" />
-  <img src="https://img.shields.io/badge/PostgreSQL-Database-blue?logo=postgresql" />
+  <img src="https://img.shields.io/badge/Apache%20Kafka-3.7.1-black?logo=apachekafka" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-blue?logo=postgresql" />
   <img src="https://img.shields.io/badge/Docker-Compose-blue?logo=docker" />
 </p>
 
-A distributed payment processing and double-entry ledger service.
+📌 Overview
+Payment Ledger Platform is a backend application that simulates how a reliable payment processing system works.
 
-Submitting a payment is a fast, synchronous API call. Actual money movement happens asynchronously through Kafka, with a transactional outbox, idempotent consumers, and deadlock-free concurrency control to maintain correctness under concurrent load.
+Instead of processing every payment directly inside an API request, the application accepts the payment, stores it safely, and processes it asynchronously using Apache Kafka.
 
-Built to be run, tested, and load-tested locally.
+The system focuses on:
 
-📌 Table of Contents
-Features
+Reliable payment processing
 
-Tech Stack
+Double-entry ledger accounting
 
-Architecture
+Asynchronous event-driven architecture
 
-Payment Flow
+Duplicate message protection
 
-Balance Request Flow
+Safe concurrent transactions
 
-Getting Started
-
-Try It
-
-Frontend
-
-Testing
-
-Load Testing
-
-Benchmark Results
-
-Design Decisions
-
-Project Structure
+Consistent account balances
 
 ✨ Features
-Create and manage accounts.
+Asynchronous Payments: Payments are accepted through REST APIs and processed in the background.
 
-Transfer money between accounts.
+Transactional Outbox: Payment records and outgoing events are stored together in a database transaction.
 
-Check account balances.
+Double-Entry Ledger: Every successful transfer creates corresponding debit and credit entries.
 
-Track payment status.
+Idempotent Processing: Prevents duplicate processing when Kafka messages are delivered more than once.
 
-Maintain double-entry ledger records.
+Concurrency Control: Uses database locking to protect account balances during simultaneous transfers.
 
-Asynchronous payment processing using Kafka.
+Deadlock Prevention: Locks accounts in a consistent order.
 
-Transactional Outbox Pattern.
+Kafka Messaging: Handles communication between payment processing components.
 
-Idempotent payment processing.
+API Documentation: Interactive API documentation using Swagger UI.
 
-Pessimistic locking for concurrent transactions.
+Automated Testing: Includes unit and integration testing.
 
-Independent Kafka consumer groups.
-
-Automated integration testing with Testcontainers.
-
-Performance testing with k6.
+Load Testing: Uses k6 to test API performance.
 
 🛠️ Tech Stack
 Technology	Purpose
 Java 21	Backend development
-Spring Boot 3	REST APIs and business logic
-PostgreSQL	Database
+Spring Boot 3	REST APIs and application framework
+PostgreSQL	Persistent data storage
 Apache Kafka	Asynchronous event processing
-Redis	In-memory data store
+Redis	Supporting infrastructure
 Flyway	Database migrations
-JUnit 5 & Mockito	Unit testing
+JUnit 5	Automated testing
 Testcontainers	Integration testing
 k6	Load testing
-Docker Compose	Infrastructure management
+Docker Compose	Local infrastructure
 React + Vite	Frontend dashboard
-
 🏗️ Architecture
-The application follows an event-driven payment processing architecture.
+The application follows an event-driven architecture.
 
-See docs/architecture.md for the complete request flow and design decisions.
-
-High-Level Architecture
-                 Client / Frontend
-                        |
-                        v
-                 Spring Boot API
-                        |
-                        v
-                    PostgreSQL
-                        |
-                 Transactional Outbox
-                        |
-                        v
-                  Outbox Publisher
-                        |
-                        v
-                   Apache Kafka
-                        |
-              +---------+---------+
-              |                   |
-              v                   v
-        Ledger Processor    Notification Service
-              |
-              v
-          PostgreSQL
-              |
-       +------+------+
-       |             |
-    Accounts    Ledger Entries
+                  CLIENT
+                    |
+                    |
+                    v
+             REST API
+                    |
+                    v
+          PAYMENT CONTROLLER
+                    |
+                    v
+          PAYMENT SERVICE
+                    |
+                    v
+          POSTGRESQL DATABASE
+          +------------------+
+          | Payment Record   |
+          | Outbox Event     |
+          +------------------+
+                    |
+                    v
+           OUTBOX PUBLISHER
+                    |
+                    v
+              APACHE KAFKA
+                    |
+          +---------+----------+
+          |                    |
+          v                    v
+   LEDGER PROCESSOR      NOTIFICATION
+          |                CONSUMER
+          v
+   ACCOUNT LOCKING
+          |
+          v
+   BALANCE VALIDATION
+          |
+          v
+   DOUBLE-ENTRY LEDGER
+          |
+          v
+   PAYMENT COMPLETED
 🔄 Payment Processing Flow
-POST /api/v1/payments validates and saves the payment as PENDING, along with an outbox event, in one database transaction.
+A payment moves through the following steps:
 
-The API immediately returns 202 Accepted.
+1. Payment Request
 
-A background publisher sends the outbox event to the Kafka topic payments.submitted, keyed by source account ID.
+The client sends a payment request to the REST API.
 
-The ledger-processor consumer processes the payment.
+2. Validation
 
-Both accounts are locked in a consistent order.
+The application validates the payment details, account information, currency, and available balance.
 
-The sender is debited and the receiver is credited.
+3. Database Transaction
 
-Two ledger entries are created.
+The payment record and corresponding outbox event are saved together in PostgreSQL.
 
-Payment status becomes COMPLETED or FAILED.
+4. Kafka Publishing
 
-An independent notification-service consumer reads payment completion and failure events.
+The outbox publisher sends the payment event to the Kafka topic.
 
-Visual Flow
-       User submits payment
-                |
-                v
-          Spring Boot API
-                |
-                v
-         Validate Payment
-                |
-                v
-     Save Payment + Outbox Event
-                |
-                v
-            PostgreSQL
-                |
-                v
-         Outbox Publisher
-                |
-                v
-           Apache Kafka
-                |
-                v
-          Ledger Processor
-                |
-                v
-           Lock Accounts
-                |
-                v
-           Debit Sender
-                |
-                v
-          Credit Receiver
-                |
-                v
-        Create Ledger Entries
-                |
-                v
-        Update Payment Status
-                |
-                v
-         Payment Completed
-💰 Balance Request Flow
-Client requests account balance
-              |
-              v
-        Spring Boot API
-              |
-              v
-        Redis Cache Check
-              |
-         +----+----+
-         |         |
-         v         v
-     Cache Hit  Cache Miss
-         |         |
-         v         v
-   Return Cached  Query PostgreSQL
-     Balance         |
-                    v
-              Fetch Balance
-                    |
-                    v
-              Store in Redis
-                    |
-                    v
-             Return Balance
-Note: Keep this Redis caching flow only if Redis caching is actually implemented in the application code. Running Redis in Docker alone does not mean the application uses it for caching.
+5. Payment Processing
 
+The Kafka consumer receives the event and processes the payment.
+
+6. Account Locking
+
+The application locks both accounts in a consistent order to prevent conflicting concurrent updates.
+
+7. Ledger Entries
+
+For a successful payment, the system creates:
+
+One debit entry for the sender.
+
+One credit entry for the receiver.
+
+8. Payment Status
+
+The payment is marked as COMPLETED or FAILED.
+
+   Payment Request
+         |
+         v
+      Validate
+         |
+         v
+   Save Payment + Outbox
+         |
+         v
+   Publish Kafka Event
+         |
+         v
+   Consume Payment Event
+         |
+         v
+    Lock Accounts
+         |
+         v
+   Check Available Balance
+         |
+         v
+    +----+----+
+    |         |
+  Valid     Invalid
+    |         |
+    v         v
+  Debit     FAILED
+    |
+    v
+  Credit
+    |
+    v
+ COMPLETED
+📒 Double-Entry Ledger
+The system uses double-entry bookkeeping to maintain a consistent transaction record.
+
+For example, Alice sends $75 to Bob.
+
+Account	Transaction	Amount
+Alice	Debit	$75
+Bob	Credit	$75
+After a successful transfer:
+
+Account	Before	After
+Alice	$500	$425
+Bob	$100	$175
+Every successful transfer creates two corresponding ledger entries.
+
+🔐 Reliability and Concurrency
+The application uses several techniques to improve payment reliability.
+
+Technique	Purpose
+Transactional Outbox	Prevents losing events between database commits and message publishing
+Idempotent Consumer	Protects against duplicate message processing
+Database Transactions	Keeps related database changes consistent
+Pessimistic Locking	Prevents conflicting account updates
+Consistent Lock Ordering	Reduces deadlock risk
+Kafka Consumer Groups	Supports independent event consumers
 🚀 Getting Started
 Prerequisites
+Make sure you have installed:
+
 Java 21
 
-Apache Maven
+Maven
 
 Docker Desktop
 
-Node.js and npm (for frontend)
+Git
+
+Node.js and npm (for the frontend, if included)
 
 1. Clone the Repository
 git clone https://github.com/Mustafa-shikalgar/payment-ledger-platform.git
 
 cd payment-ledger-platform
 2. Start Infrastructure
+Start PostgreSQL, Kafka, Redis, and Kafka UI using Docker Compose.
+
 docker compose up -d
-This starts:
+Check running containers:
 
-PostgreSQL
-
-Apache Kafka (KRaft mode)
-
-Redis
-
-Kafka UI
-
-3. Run the Backend
+docker compose ps
+3. Start the Backend
 mvn spring-boot:run
-Flyway automatically applies database migrations during application startup.
+The backend should be available at:
 
-4. Access Services
+http://localhost:8080
+4. Open API Documentation
+Open Swagger UI in your browser:
+
+http://localhost:8080/swagger-ui/index.html
+Use the API documentation to create accounts, submit payments, and check payment status.
+
+5. Useful Service URLs
 Service	URL
 Backend API	http://localhost:8080
 Swagger UI	http://localhost:8080/swagger-ui/index.html
-OpenAPI Docs	http://localhost:8080/v3/api-docs
 Kafka UI	http://localhost:8081
-🧪 Try It
-Create Two Accounts
-Alice:
+🧪 Testing the Application
+You can test the complete payment flow using Swagger UI.
 
-curl -X POST localhost:8080/api/v1/accounts \
-  -H 'Content-Type: application/json' \
-  -d '{"ownerName":"Alice","currency":"USD","initialBalance":500.00}'
-Bob:
+Step 1: Create Alice's Account
+{
+  "ownerName": "Alice",
+  "currency": "USD",
+  "initialBalance": 500.00
+}
+Step 2: Create Bob's Account
+{
+  "ownerName": "Bob",
+  "currency": "USD",
+  "initialBalance": 100.00
+}
+Step 3: Submit a Payment
+Use the account IDs returned by the previous requests.
 
-curl -X POST localhost:8080/api/v1/accounts \
-  -H 'Content-Type: application/json' \
-  -d '{"ownerName":"Bob","currency":"USD","initialBalance":100.00}'
-Copy the account IDs from the responses.
+{
+  "fromAccountId": "ALICE_ACCOUNT_ID",
+  "toAccountId": "BOB_ACCOUNT_ID",
+  "amount": 75.00,
+  "currency": "USD"
+}
+Step 4: Check Payment Status
+Retrieve the payment status using its payment ID.
 
-Submit a Payment
-curl -X POST localhost:8080/api/v1/payments \
-  -H 'Content-Type: application/json' \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -d '{
-    "fromAccountId": "ALICE_ACCOUNT_ID",
-    "toAccountId": "BOB_ACCOUNT_ID",
-    "amount": 75.00,
-    "currency": "USD"
-  }'
-Check Payment Status
-curl localhost:8080/api/v1/payments/PAYMENT_ID
-Payment processing is asynchronous. Check the status until it becomes COMPLETED or FAILED.
+Since processing is asynchronous, the initial response may show PENDING.
 
-View Account Ledger
-curl "localhost:8080/api/v1/accounts/ALICE_ACCOUNT_ID/ledger"
-Expected Result
-After a successful $75 transfer:
+Step 5: Verify Account Balances
+After successful processing:
 
-Account	Initial Balance	Final Balance
-Alice	$500	$425
-Bob	$100	$175
+Alice's Balance: $425.00
+Bob's Balance:   $175.00
+You can also retrieve the ledger entries for both accounts.
+
 🖥️ Frontend
-A React + Vite dashboard is available in the frontend/ directory.
+The project includes a React + Vite dashboard (if the frontend folder is present).
 
-It allows users to:
-
-Create accounts.
-
-Send payments.
-
-View account balances.
-
-Track payment processing.
-
-Run the frontend:
+To start it:
 
 cd frontend
 npm install
 npm run dev
-The backend must already be running.
+The dashboard provides a graphical interface for interacting with the payment APIs.
 
-See frontend/README.md for more details.
+📊 Load Testing
+The project uses k6 to measure REST API performance.
 
-✅ Testing
-Run the complete test suite:
-
-mvn clean verify
-The tests include:
-
-Unit tests using Mockito.
-
-Ledger-processing tests.
-
-Account lock-ordering tests.
-
-Idempotent replay tests.
-
-Testcontainers integration tests with real PostgreSQL and Kafka.
-
-End-to-end HTTP → Outbox → Kafka → Consumer → Ledger testing.
-
-Concurrent payment testing with 25 payments from one account.
-
-The concurrency test verifies that the final account balance correctly reflects all successful payments without lost updates.
-
-Continuous Integration
-GitHub Actions runs mvn clean verify on every push using GitHub-hosted runners with Docker support.
-
-Workflow: .github/workflows/ci.yml
-
-⚡ Load Testing
-The project includes k6 scripts for measuring payment submission performance.
-
-./loadtest/seed-accounts.sh 50
-
-k6 run loadtest/submit-payments.js
-See loadtest/README.md for configuration and execution details.
-
-📊 Benchmark Results
-Measured using:
-
-k6 run loadtest/submit-payments.js
-Test configuration:
-
-50 seeded accounts.
-
-Constant arrival rate of 60 requests per second.
-
-Test duration of 2 minutes.
+The benchmark measures the synchronous payment submission endpoint, not the complete asynchronous settlement throughput.
 
 Metric	Result
-Sustained Throughput	3,600 requests/min
+Virtual Users	60
+Test Duration	2 minutes
 Total Requests	7,200
-p95 Submission Latency	12.6 ms
-Failed Request Rate	0.00%
-Test Duration	120 seconds
-Test Environment: MacBook Air (Apple Silicon), Docker Desktop, PostgreSQL, Kafka, Redis, and Kafka UI running locally alongside the application.
+p95 Response Time	12.6 ms
+Request Failure Rate	0.00%
+These are recorded benchmark results from the configured test environment. Results can vary depending on hardware and system configuration.
 
-Important: These benchmark results measure the synchronous payment submission API, not end-to-end ledger settlement throughput.
-
-The API saves the payment and outbox event in PostgreSQL and returns immediately. Actual debit and credit processing happens asynchronously through Kafka.
-
-🧠 Design Decisions
-1. Why Transactional Outbox?
-Publishing directly to Kafka and saving a payment in PostgreSQL are two separate operations.
-
-If the application crashes between these operations, the payment may be saved without its Kafka event.
-
-The Transactional Outbox Pattern saves the payment and its event in the same database transaction. A background publisher sends the event to Kafka.
-
-2. Why Pessimistic Locking?
-Multiple payments may try to update the same account at the same time.
-
-Using SELECT ... FOR UPDATE locks the required accounts while processing a payment.
-
-Consistent lock ordering helps prevent deadlocks.
-
-3. Why Kafka Partition Keys?
-Kafka guarantees message ordering within a partition.
-
-Using the source account ID as the message key ensures that payments from the same account are routed to the same partition, preserving their order.
-
-4. Why Idempotent Consumers?
-Kafka messages can be delivered more than once.
-
-Idempotent consumers prevent duplicate processing from applying the same payment twice.
-
-📁 Project Structure
+🧱 Project Structure
 payment-ledger-platform/
 │
 ├── .github/
@@ -401,30 +327,65 @@ payment-ledger-platform/
 │
 ├── src/
 │   ├── main/
-│   │   ├── java/com/paymentledger/
-│   │   │   ├── api/
-│   │   ├── domain/
-│   │   ├── repository/
-│   │   ├── service/
-│   │   ├── kafka/
-│   │   └── config/
+│   │   ├── java/
+│   │   │   └── com/paymentledger/
+│   │   │       ├── api/
+│   │   │       ├── domain/
+│   │   │       ├── repository/
+│   │   │       ├── service/
+│   │   │       ├── kafka/
+│   │   │       └── config/
+│   │   │
+│   │   └── resources/
+│   │       └── db/migration/
 │   │
-│   └── resources/
-│       └── db/migration/
+│   └── test/
 │
-├── src/test/
 ├── docker-compose.yml
 ├── pom.xml
 └── README.md
-👨‍💻 Author
-Mustafa Shikalgar
+🧪 Automated Tests
+Run the test suite using:
 
-Computer Engineering Student | Backend & Distributed Systems Enthusiast
+mvn clean verify
+The project uses:
 
-GitHub: Mustafa-shikalgar
+JUnit 5 for testing.
 
-LinkedIn: Mustafa Shikalgar
+Testcontainers for integration testing.
+
+PostgreSQL and Kafka containers for testing infrastructure.
+
+Concurrent payment scenarios to validate transaction safety.
+
+🎯 Key Engineering Concepts
+Through this project, the following backend and distributed systems concepts are implemented:
+
+REST API development
+
+Event-driven architecture
+
+Asynchronous processing
+
+Transactional Outbox Pattern
+
+Double-Entry Bookkeeping
+
+Idempotency
+
+Database Transactions
+
+Pessimistic Locking
+
+Deadlock Prevention
+
+Kafka Consumer Groups
+
+Integration Testing
+
+Load Testing
+
 
 <p align="center">
-  **Built independently with Java, Spring Boot, Kafka and PostgreSQL.**
+  <b>Built independently with Java, Spring Boot, Kafka and PostgreSQL.</b>
 </p>
