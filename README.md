@@ -82,6 +82,7 @@ Testcontainers	Integration testing
 k6	Load testing
 Docker Compose	Infrastructure management
 React + Vite	Frontend dashboard
+
 🏗️ Architecture
 The application follows an event-driven payment processing architecture.
 
